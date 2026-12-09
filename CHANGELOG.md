@@ -5,6 +5,26 @@ All notable changes to this project will be documented in this file.
 This project adheres to [Keep a Changelog](https://keepachangelog.com/en/1.0.0/)
 and follows [Semantic Versioning](https://semver.org/).
 
+## [1.15.0-rc.0+sm.1] - 2026-12-09
+
+### Added ✨
+
+- Build against Talos v1.15.0-rc.0 (#53)
+
+### Build system 🛠️
+
+- Raise the minor version for a breaking change before 1.0 (#47)
+
+### CI/CD ⚙️
+
+- Open the release PR as the organisation's ci app (#45)
+- Move the shared workflows to v4.0.2 (#48)
+- Move the shared workflows to v4.0.3 (#52)
+
+### Miscellaneous 🧹
+
+- Put breaking changes in a changelog section of their own (#44)
+
 ## [1.15.0-beta.0+sm.2] - 2026-11-13
 
 ### Fixed 🐛
