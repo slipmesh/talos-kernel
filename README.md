@@ -30,6 +30,9 @@ patches/pkgs/amneziawg-pkg/   overlaid onto the siderolabs/pkgs checkout; builds
 patches/pkgs/amneziawg-pkg/patches/
                               fixes applied to the module source, in name order, until
                               amneziawg carries them
+patches/pkgs/kernel/build/patches/
+                              mainline fixes added to siderolabs' kernel patches, until the
+                              kernel at PKGS carries them
 docs/kernel-signing.md        the mechanism, and why the alternatives fail
 build/                        (gitignored) the pkgs checkout
 ```
@@ -79,7 +82,8 @@ resolved, so `checkout-pkgs` reaches for the network only when it does not resol
 ## Bumping
 
 - **Talos:** set `TALOS_VERSION` and `PKGS` to what the command under "Pinning" returns, then
-  `make check-pins`.
+  `make check-pins`. Drop each patch in `patches/pkgs/kernel` that kernel already carries: the build
+  stops on one.
 - **AmneziaWG:** set `AWG_REF`, run `make hashes` and paste both values back, then
   `make check-patches`: drop each patch the new ref already carries. The kernel is always rebuilt
   with the module: there is no way to rebuild only the module and keep the signing key.
