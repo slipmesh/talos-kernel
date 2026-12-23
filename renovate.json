@@ -1,0 +1,33 @@
+{
+  "$schema": "https://docs.renovatebot.com/renovate-schema.json",
+  "extends": ["github>slipmesh/.github"],
+  "customManagers": [
+    {
+      "customType": "regex",
+      "managerFilePatterns": ["/^versions\\.env$/"],
+      "matchStrings": ["\nTALOS_VERSION=(?<currentValue>\\S+)"],
+      "depNameTemplate": "siderolabs/talos",
+      "datasourceTemplate": "github-releases"
+    },
+    {
+      "customType": "regex",
+      "managerFilePatterns": ["/^versions\\.env$/"],
+      "matchStrings": ["\nAWG_REF=(?<currentValue>\\S+)"],
+      "depNameTemplate": "amnezia-vpn/amneziawg-linux-kernel-module",
+      "datasourceTemplate": "github-tags",
+      "versioningTemplate": "regex:^v(?<major>\\d+)\\.(?<minor>\\d+)\\.(?<patch>\\d+)(-(?<build>\\d+))?$"
+    }
+  ],
+  "packageRules": [
+    {
+      "matchPackageNames": ["siderolabs/talos"],
+      "groupName": null,
+      "prBodyNotes": ["Set `PKGS` to the value `make check-pins` expects."]
+    },
+    {
+      "matchPackageNames": ["amnezia-vpn/amneziawg-linux-kernel-module"],
+      "groupName": null,
+      "prBodyNotes": ["Paste the values of `make hashes`, then run `make check-patches`."]
+    }
+  ]
+}
