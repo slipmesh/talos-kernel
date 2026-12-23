@@ -81,6 +81,9 @@ resolved, so `checkout-pkgs` reaches for the network only when it does not resol
 
 ## Bumping
 
+Renovate opens a pull request that changes `TALOS_VERSION` or `AWG_REF`; the rest of the steps is
+by hand.
+
 - **Talos:** set `TALOS_VERSION` and `PKGS` to what the command under "Pinning" returns, then
   `make check-pins`. Drop each patch in `patches/pkgs/kernel` that kernel already carries: the build
   stops on one.
