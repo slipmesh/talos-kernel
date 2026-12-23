@@ -1,6 +1,6 @@
 # Pull requests and pushes check the pins; only a merged release PR is built, in its own run, and
-# released. That build makes the kernel and amneziawg-pkg for both arches, each on a runner of its
-# own arch: under QEMU the arm64 half outlasts the 6h job limit. Both images are pushed as
+# released. That build makes the kernel and its modules for both arches, each on a runner of its
+# own arch: under QEMU the arm64 half outlasts the 6h job limit. The images are pushed as
 # `sha-<commit>` for the release to retag.
 name: CI
 
@@ -51,7 +51,13 @@ jobs:
           sudo rm -rf /usr/local/lib/android /usr/share/dotnet /opt/ghc /usr/local/.ghcup /opt/hostedtoolcache/CodeQL
           df -h /
 
+      # Garbage collection could drop the kernel's build tree between two modules, and the next one
+      # would be signed with another key.
       - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+        with:
+          buildkitd-config-inline: |
+            [worker.oci]
+              gc = false
 
       - uses: docker/login-action@81c6f93d4bc991e510b342a00b419b3bb4efc5c6 # v4.7.0
         with:
@@ -59,12 +65,14 @@ jobs:
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
 
-      - name: Build the kernel and amneziawg-pkg
+      - name: Build the kernel and the modules
         run: make kernel TARGET_ARCH=${{ matrix.arch }} TAG=sha-${{ github.sha }}
 
   manifest:
     needs: build
     runs-on: ubuntu-26.04
+    outputs:
+      images: ${{ steps.images.outputs.names }}
     permissions:
       contents: read
       packages: write
@@ -82,28 +90,24 @@ jobs:
       - name: Combine both arches
         run: make manifest TAG=sha-${{ github.sha }}
 
-  promote-kernel:
-    needs: [release-commit, manifest]
-    uses: SvarogLab/.github/.github/workflows/promote.yml@v4.1.1
-    permissions:
-      contents: read
-      packages: write
-    with:
-      image: ghcr.io/slipmesh/kernel
-      tag: ${{ needs.release-commit.outputs.version }}
+      - id: images
+        run: echo "names=$(make -s image-names)" >> "$GITHUB_OUTPUT"
 
-  promote-amneziawg-pkg:
+  promote:
     needs: [release-commit, manifest]
     uses: SvarogLab/.github/.github/workflows/promote.yml@v4.1.1
     permissions:
       contents: read
       packages: write
+    strategy:
+      matrix:
+        image: ${{ fromJSON(needs.manifest.outputs.images) }}
     with:
-      image: ghcr.io/slipmesh/amneziawg-pkg
+      image: ghcr.io/slipmesh/${{ matrix.image }}
       tag: ${{ needs.release-commit.outputs.version }}
 
   tag:
-    needs: [release-commit, promote-kernel, promote-amneziawg-pkg]
+    needs: [release-commit, promote]
     uses: SvarogLab/.github/.github/workflows/tag-release.yml@v4.1.1
     permissions:
       contents: write

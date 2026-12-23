@@ -74,7 +74,7 @@ would have generated a *different* random key.
 `patches/pkgs/amneziawg-pkg/pkg.yaml` in this repo does the same thing for `amneziawg`,
 built from the pinned `AWG_REF`/`AWG_SHA256`/`AWG_SHA512` in `versions.env` (passed as
 `--build-arg`s, since those pins are ours, not upstream pkgs' own `Pkgfile` vars).
-`make kernel` builds both together, back to back, against the same warm cache — see the
+`make kernel` builds them all, back to back, against the same warm cache — see the
 comment on that target in the `Makefile` for the exact ordering constraint.
 
 No `.kres.yaml` registration is needed for this to work: `bldr` (the tool behind

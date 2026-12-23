@@ -25,13 +25,15 @@ while upstream ships patches for it.
    It refuses a version that does not name `TALOS_VERSION`.
 3. The pull request it opens changes only `CHANGELOG.md`. The push of the merge checks the pins
    again, so it does not wait on this pull request's. Merge it.
-4. Only this push builds: the kernel and amneziawg-pkg for both arches, about two hours, pushed as
-   `sha-<commit>`. Once the build succeeds, both images are retagged as `kernel:<version>` and
-   `amneziawg-pkg:<version>` by digest, the commit is tagged, and the GitHub Release is created,
-   marked latest when it is the newest stable release, and pre-release for an alpha or beta. A
-   failed build leaves no tag, so the same version can be released again after the fix.
-   If a later step fails, Re-run failed jobs finishes the release while the run's artifacts last,
-   14 days; a push whose release commit is already tagged builds nothing.
+4. Only this push builds: the kernel and the modules for both arches, about two hours, pushed as
+   `sha-<commit>`. Once the build succeeds, each image is retagged as `<version>` by digest, the
+   commit is tagged, and the GitHub Release is created, marked latest when it is the newest stable
+   release, and pre-release for an alpha or beta. A failed build leaves no tag, so the same version
+   can be released again after the fix. If a later step fails, Re-run failed jobs finishes the
+   release while the run's artifacts last, 14 days; a push whose release commit is already tagged
+   builds nothing.
+5. The first release that publishes an image creates its ghcr package private: set it public in the
+   package's settings before talos-installer pulls it.
 
 Every other pull request and push checks the pins and builds nothing.
 

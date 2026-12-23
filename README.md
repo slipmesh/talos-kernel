@@ -1,19 +1,27 @@
 # talos-kernel
 
-Builds a Talos Linux kernel package with `amneziawg.ko` compiled and signed alongside it: the
-module is signed by the same per-build key the kernel's `CONFIG_SYSTEM_TRUSTED_KEYRING` trusts, so
+Builds a Talos Linux kernel package with out-of-tree modules compiled and signed alongside it: they
+are signed by the same per-build key the kernel's `CONFIG_SYSTEM_TRUSTED_KEYRING` trusts, so
 `sig_enforce` never needs to be disabled. See [kernel-signing.md](docs/kernel-signing.md) for the
 mechanism and why lighter alternatives do not work.
 
-[talos-installer](https://github.com/slipmesh/talos-installer) takes both images from a release of
-this repository: the kernel for the installer, `amneziawg-pkg` for its `amneziawg` extension.
+| image | carries |
+| --- | --- |
+| `kernel` | the kernel and its in-tree modules |
+| `amneziawg-pkg` | `amneziawg`, at the `AWG_REF` pinned here |
+| `zfs-pkg` | OpenZFS, siderolabs' package at `PKGS` |
+| `nvidia-open-gpu-kernel-modules-lts-pkg` | NVIDIA's open modules of the LTS driver, `nvidia-uvm` for CUDA included, siderolabs' package at `PKGS` |
+
+[talos-installer](https://github.com/slipmesh/talos-installer) takes the images from a release of
+this repository.
 
 ## How it works
 
 siderolabs signs out-of-tree modules by compiling them against the output of the same BuildKit
 stage that builds the kernel (`siderolabs/pkgs`' `kernel-build`), as their own `zfs` and
 `gasket-driver` packages do. `patches/pkgs/amneziawg-pkg/pkg.yaml` does that for `amneziawg`,
-overlaid onto a pinned `siderolabs/pkgs` checkout.
+overlaid onto a pinned `siderolabs/pkgs` checkout; the zfs and NVIDIA packages are that checkout's
+own. `MODULE_PKGS` in the Makefile lists what is built with the kernel.
 
 ```text
 versions.env                  every pin: Talos version, pkgs commit, AWG ref, registry
@@ -37,20 +45,19 @@ make print-config                  # resolved pins and image names
 make check-pins                    # PKGS is what TALOS_VERSION was built from
 make check-patches                 # every module patch applies to AWG_REF
 make preflight                     # docker, buildx, git, curl, disk space
-make kernel TARGET_ARCH=amd64      # build and push the kernel and amneziawg-pkg for this arch
+make kernel TARGET_ARCH=amd64      # build and push the kernel and the modules for this arch
 make kernel TARGET_ARCH=arm64      # the other arch, natively or under QEMU
 make manifest                      # combine both arches into multi-arch tags
 ```
 
-Images go to `REGISTRY` (default `ghcr.io/slipmesh`) as `kernel` and `amneziawg-pkg`, tagged
-`TAG`, by default `sha-<HEAD commit>`, per arch as `<TAG>-<arch>`. `PUSH=false` builds without
-pushing.
+Images go to `REGISTRY` (default `ghcr.io/slipmesh`), tagged `TAG`, by default
+`sha-<HEAD commit>`, per arch as `<TAG>-<arch>`. `PUSH=false` builds without pushing.
 
 ## CI and releases
 
 Pull requests and pushes check the pins and build nothing. Only the push of a merged release PR
-builds both images for both arches, each on a runner of its own arch, publishes them as
-`sha-<commit>`, merges the arches, then retags both images as the release and tags the commit. See
+builds the images for both arches, each on a runner of its own arch, publishes them as
+`sha-<commit>`, merges the arches, then retags the images as the release and tags the commit. See
 [RELEASING.md](docs/RELEASING.md).
 
 ## Pinning
@@ -82,4 +89,6 @@ Then release, and set `KERNEL_RELEASE` in talos-installer to the new tag.
 ## License
 
 This repository's own code is MIT or Apache-2.0. The images it builds carry the Linux kernel and
-the AmneziaWG module, both GPL-2.0; the module's license text ships inside `amneziawg-pkg`.
+the AmneziaWG module, both GPL-2.0; the module's license text ships inside `amneziawg-pkg`. `zfs-pkg`
+carries [OpenZFS](https://github.com/openzfs/zfs), CDDL-1.0, and the NVIDIA package the
+[open GPU kernel modules](https://github.com/NVIDIA/open-gpu-kernel-modules), MIT or GPL-2.0.

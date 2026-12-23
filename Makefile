@@ -1,6 +1,6 @@
-# Builds a Talos kernel package with amneziawg.ko compiled and signed alongside it, the way
-# siderolabs builds their own out-of-tree modules (zfs, gasket-driver): the module is compiled
-# against the output of the kernel's own `kernel-build` stage, so both carry the one signing key
+# Builds a Talos kernel package with out-of-tree modules compiled and signed alongside it, the way
+# siderolabs builds theirs: each module is compiled against the output of the kernel's own
+# `kernel-build` stage, so all of them carry the one signing key
 # that build generates - no PKI of our own, no MOK, no `sig_enforce=0` downstream. See
 # docs/kernel-signing.md.
 #
@@ -16,7 +16,7 @@ SHELL := /bin/bash
 
 _GOALS := $(or $(MAKECMDGOALS),$(.DEFAULT_GOAL))
 ifeq ($(TARGET_ARCH),)
-  ifneq ($(filter-out help print-config check-pins check-patches check-version preflight checkout-pkgs manifest hashes clean distclean,$(_GOALS)),)
+  ifneq ($(filter-out help print-config check-pins check-patches check-version preflight checkout-pkgs image-names manifest hashes clean distclean,$(_GOALS)),)
     $(error TARGET_ARCH not set - pass TARGET_ARCH=amd64 or TARGET_ARCH=arm64)
   endif
 endif
@@ -35,8 +35,9 @@ TAG  ?= sha-$(shell git rev-parse HEAD 2>/dev/null)
 PUSH ?= true
 ARCHS := amd64 arm64
 
-KERNEL_IMAGE        := $(REGISTRY)/kernel:$(TAG)
-AMNEZIAWG_PKG_IMAGE := $(REGISTRY)/amneziawg-pkg:$(TAG)
+# amneziawg-pkg is this repository's; the others are siderolabs' own packages at PKGS.
+MODULE_PKGS := amneziawg-pkg zfs-pkg nvidia-open-gpu-kernel-modules-lts-pkg
+IMAGES      := kernel $(MODULE_PKGS)
 
 ##@ General
 
@@ -51,8 +52,11 @@ print-config: ## Show the resolved pins and image names.
 	@echo "talos          : $(TALOS_VERSION)"
 	@echo "pkgs           : $(PKGS) (commit $(PKGS_COMMIT))"
 	@echo "awg ref        : $(AWG_REF)"
-	@echo "kernel image   : $(KERNEL_IMAGE)  (per-arch: -<arch>)"
-	@echo "amneziawg pkg  : $(AMNEZIAWG_PKG_IMAGE)  (per-arch: -<arch>)"
+	@$(foreach i,$(IMAGES),echo "image          : $(REGISTRY)/$(i):$(TAG)  (per-arch: -<arch>)";)
+
+.PHONY: image-names
+image-names: ## Print the published images as a JSON array.
+	@jq -cn '$$ARGS.positional' --args $(IMAGES)
 
 .PHONY: check-pins
 check-pins: ## Assert PKGS is the pkgs Talos $(TALOS_VERSION) was built from.
@@ -121,29 +125,29 @@ checkout-pkgs: | $(BUILD_DIR) ## Fetch siderolabs/pkgs at the pinned commit, ove
 	@rm -rf $(PKGS_DIR)/amneziawg-pkg
 	@cp -r patches/pkgs/amneziawg-pkg $(PKGS_DIR)/amneziawg-pkg
 
-# The kernel and amneziawg-pkg share a signing key only because BuildKit serves the second
-# build's `kernel-build` stage from the first one's cache; a re-run of that stage generates a
-# fresh random key. Keep both builds back to back on one builder: no prune, no --no-cache, no
-# builder switch or retry of one half between them. See docs/kernel-signing.md.
+# The kernel and the modules share a signing key only because BuildKit serves every later build's
+# `kernel-build` stage from the first one's cache; a re-run of that stage generates a fresh random
+# key. Keep the builds back to back on one builder: no prune, no --no-cache, no builder switch or
+# retry of one of them. See docs/kernel-signing.md.
 #
 # bldr validates every pkg.yaml in the checkout whichever target it builds, so the kernel build
 # needs the AWG build-args too.
 AWG_ARGS := --build-arg=AWG_REF=$(AWG_REF) --build-arg=AWG_SHA256=$(AWG_SHA256) --build-arg=AWG_SHA512=$(AWG_SHA512)
 
 .PHONY: kernel
-kernel: checkout-pkgs ## Build the kernel and the amneziawg module together for this arch, push both.
-	@echo "==> building $(KERNEL_IMAGE)-$(TARGET_ARCH)"
-	@$(MAKE) -C $(PKGS_DIR) docker-kernel PLATFORM=linux/$(TARGET_ARCH) \
-	  TARGET_ARGS="--tag=$(KERNEL_IMAGE)-$(TARGET_ARCH) --push=$(PUSH) $(AWG_ARGS)"
-	@echo "==> building $(AMNEZIAWG_PKG_IMAGE)-$(TARGET_ARCH)"
-	@$(MAKE) -C $(PKGS_DIR) docker-amneziawg-pkg PLATFORM=linux/$(TARGET_ARCH) \
-	  TARGET_ARGS="--tag=$(AMNEZIAWG_PKG_IMAGE)-$(TARGET_ARCH) --push=$(PUSH) $(AWG_ARGS)"
+kernel: checkout-pkgs ## Build the kernel and the modules together for this arch, push them.
+	@for name in $(IMAGES); do \
+	  image="$(REGISTRY)/$$name:$(TAG)-$(TARGET_ARCH)"; \
+	  echo "==> building $$image"; \
+	  $(MAKE) -C $(PKGS_DIR) "docker-$$name" PLATFORM=linux/$(TARGET_ARCH) \
+	    TARGET_ARGS="--tag=$$image --push=$(PUSH) $(AWG_ARGS)"; \
+	done
 
 # Under QEMU the arm64 half of a kernel build outlasts the 6h job limit, so each arch builds on a
 # runner of its own and this combines them.
 .PHONY: manifest
 manifest: ## Combine both arches' pushed images into the multi-arch tags.
-	@for image in $(KERNEL_IMAGE) $(AMNEZIAWG_PKG_IMAGE); do \
+	@for image in $(foreach i,$(IMAGES),$(REGISTRY)/$(i):$(TAG)); do \
 	  docker buildx imagetools create -t "$$image" $(foreach a,$(ARCHS),"$$image-$(a)"); \
 	done
 
