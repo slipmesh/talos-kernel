@@ -122,8 +122,8 @@ checkout-pkgs: | $(BUILD_DIR) ## Fetch siderolabs/pkgs at the pinned commit, ove
 	  || git -C $(PKGS_DIR) fetch --quiet --filter=blob:none --tags origin
 	@full=$$(git -C $(PKGS_DIR) rev-parse --verify '$(PKGS_COMMIT)^{commit}'); \
 	  git -C $(PKGS_DIR) checkout --quiet --force --detach "$$full"
-	@rm -rf $(PKGS_DIR)/amneziawg-pkg
-	@cp -r patches/pkgs/amneziawg-pkg $(PKGS_DIR)/amneziawg-pkg
+	@git -C $(PKGS_DIR) clean --quiet -fd
+	@cp -r patches/pkgs/*/ $(PKGS_DIR)/
 
 # The kernel and the modules share a signing key only because BuildKit serves every later build's
 # `kernel-build` stage from the first one's cache; a re-run of that stage generates a fresh random
