@@ -5,6 +5,20 @@ All notable changes to this project will be documented in this file.
 This project adheres to [Keep a Changelog](https://keepachangelog.com/en/1.0.0/)
 and follows [Semantic Versioning](https://semver.org/).
 
+## [1.15.0+sm.2] - 2026-12-24
+
+### Added ✨
+
+- Build every siderolabs package of out-of-tree modules (#71)
+
+### CI/CD ⚙️
+
+- Pin actions/checkout by commit (#67)
+
+### Fixed 🐛
+
+- Build the kernel on processors with AMX (#65)
+
 ## [1.15.0+sm.1] - 2026-12-23
 
 ### Added ✨
