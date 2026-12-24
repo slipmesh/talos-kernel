@@ -16,7 +16,7 @@ SHELL := /bin/bash
 
 _GOALS := $(or $(MAKECMDGOALS),$(.DEFAULT_GOAL))
 ifeq ($(TARGET_ARCH),)
-  ifneq ($(filter-out help print-config check-pins check-patches check-version preflight checkout-pkgs image-names manifest hashes clean distclean,$(_GOALS)),)
+  ifneq ($(filter-out help print-config check-pins check-patches check-version preflight checkout-pkgs manifest hashes clean distclean,$(_GOALS)),)
     $(error TARGET_ARCH not set - pass TARGET_ARCH=amd64 or TARGET_ARCH=arm64)
   endif
 endif
@@ -35,9 +35,13 @@ TAG  ?= sha-$(shell git rev-parse HEAD 2>/dev/null)
 PUSH ?= true
 ARCHS := amd64 arm64
 
-# amneziawg-pkg is this repository's; the others are siderolabs' own packages at PKGS.
-MODULE_PKGS := amneziawg-pkg zfs-pkg nvidia-open-gpu-kernel-modules-lts-pkg
-IMAGES      := kernel $(MODULE_PKGS)
+# siderolabs' packages of out-of-tree modules: every one in the checkout that compiles against the
+# kernel's build tree, so a package they add is built too. The excluded ones carry binaries whose
+# licence does not let anyone republish them: NVIDIA's closed modules, linked here, and Hailo's
+# firmware.
+EXCLUDED_PKGS := nonfree-kmod-nvidia-production-pkg hailort-v4-pkg hailort-v5-pkg
+MODULE_PKGS    = $(filter-out kernel amneziawg-pkg $(EXCLUDED_PKGS),$(sort $(shell \
+  grep -rl --include=pkg.yaml 'stage: kernel-build' $(PKGS_DIR) | xargs sed -n 's/^name: //p')))
 
 ##@ General
 
@@ -48,15 +52,11 @@ help: ## Show this help.
 	/^##@/ { printf "\n\033[1m%s\033[0m\n", substr($$0, 5) }' $(MAKEFILE_LIST)
 
 .PHONY: print-config
-print-config: ## Show the resolved pins and image names.
+print-config: checkout-pkgs ## Show the resolved pins and image names.
 	@echo "talos          : $(TALOS_VERSION)"
 	@echo "pkgs           : $(PKGS) (commit $(PKGS_COMMIT))"
 	@echo "awg ref        : $(AWG_REF)"
-	@$(foreach i,$(IMAGES),echo "image          : $(REGISTRY)/$(i):$(TAG)  (per-arch: -<arch>)";)
-
-.PHONY: image-names
-image-names: ## Print the published images as a JSON array.
-	@jq -cn '$$ARGS.positional' --args $(IMAGES)
+	@$(foreach i,kernel amneziawg-pkg $(MODULE_PKGS),echo "image          : $(REGISTRY)/$(i):$(TAG)  (per-arch: -<arch>)";)
 
 .PHONY: check-pins
 check-pins: ## Assert PKGS is the pkgs Talos $(TALOS_VERSION) was built from.
@@ -127,29 +127,42 @@ checkout-pkgs: | $(BUILD_DIR) ## Fetch siderolabs/pkgs at the pinned commit, ove
 
 # The kernel and the modules share a signing key only because BuildKit serves every later build's
 # `kernel-build` stage from the first one's cache; a re-run of that stage generates a fresh random
-# key. Keep the builds back to back on one builder: no prune, no --no-cache, no builder switch or
-# retry of one of them. See docs/kernel-signing.md.
+# key. Keep the builds back to back on one builder: no prune, no --no-cache, no builder switch. See
+# docs/kernel-signing.md.
 #
 # bldr validates every pkg.yaml in the checkout whichever target it builds, so the kernel build
 # needs the AWG build-args too.
 AWG_ARGS := --build-arg=AWG_REF=$(AWG_REF) --build-arg=AWG_SHA256=$(AWG_SHA256) --build-arg=AWG_SHA512=$(AWG_SHA512)
 
+# The nodes need the kernel and amneziawg-pkg. A siderolabs' package that fails three times is left
+# out of the release instead of failing it.
 .PHONY: kernel
 kernel: checkout-pkgs ## Build the kernel and the modules together for this arch, push them.
-	@for name in $(IMAGES); do \
-	  image="$(REGISTRY)/$$name:$(TAG)-$(TARGET_ARCH)"; \
+	$(if $(MODULE_PKGS),,$(error no module packages found in $(PKGS_DIR)))
+	@images=$(BUILD_DIR)/images-$(TARGET_ARCH); : > $$images; \
+	build() { \
+	  image="$(REGISTRY)/$$1:$(TAG)-$(TARGET_ARCH)"; \
 	  echo "==> building $$image"; \
-	  $(MAKE) -C $(PKGS_DIR) "docker-$$name" PLATFORM=linux/$(TARGET_ARCH) \
-	    TARGET_ARGS="--tag=$$image --push=$(PUSH) $(AWG_ARGS)"; \
+	  $(MAKE) -C $(PKGS_DIR) "docker-$$1" PLATFORM=linux/$(TARGET_ARCH) \
+	    TARGET_ARGS="--tag=$$image --push=$(PUSH) $(AWG_ARGS)" && echo "$$1" >> $$images; \
+	}; \
+	build kernel; \
+	build amneziawg-pkg; \
+	for name in $(MODULE_PKGS); do \
+	  build $$name || build $$name || build $$name \
+	    || echo "::warning::$$name does not build for $(TARGET_ARCH), the release goes without it"; \
 	done
 
 # Under QEMU the arm64 half of a kernel build outlasts the 6h job limit, so each arch builds on a
-# runner of its own and this combines them.
+# runner of its own and this combines what both built, as their build/images-<arch> list it.
 .PHONY: manifest
-manifest: ## Combine both arches' pushed images into the multi-arch tags.
-	@for image in $(foreach i,$(IMAGES),$(REGISTRY)/$(i):$(TAG)); do \
+manifest: ## Combine both arches' pushed images into multi-arch tags, list them in build/images.json.
+	@sort $(foreach a,$(ARCHS),$(BUILD_DIR)/images-$(a)) | uniq -d > $(BUILD_DIR)/images
+	@for name in $$(cat $(BUILD_DIR)/images); do \
+	  image="$(REGISTRY)/$$name:$(TAG)"; \
 	  docker buildx imagetools create -t "$$image" $(foreach a,$(ARCHS),"$$image-$(a)"); \
 	done
+	@jq -Rnc '[inputs]' $(BUILD_DIR)/images > $(BUILD_DIR)/images.json
 
 ##@ Maintenance
 
