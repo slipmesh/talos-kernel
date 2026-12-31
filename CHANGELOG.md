@@ -5,6 +5,16 @@ All notable changes to this project will be documented in this file.
 This project adheres to [Keep a Changelog](https://keepachangelog.com/en/1.0.0/)
 and follows [Semantic Versioning](https://semver.org/).
 
+## [1.14.9+sm.2] - 2026-12-31
+
+### CI/CD ⚙️
+
+- Pin actions/checkout by commit (#68)
+
+### Fixed 🐛
+
+- Carry the kernel fix for CVE-2026-157840 (#74)
+
 ## [1.14.9+sm.1] - 2026-12-22
 
 ### Added ✨
